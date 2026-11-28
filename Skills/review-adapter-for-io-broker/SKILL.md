@@ -12,7 +12,7 @@ description: >
   review, audit or compliance request.
 ---
 
-# ioBroker Adapter Review — Skill v1.21.0
+# ioBroker Adapter Review — Skill v1.23.0
 
 ---
 
@@ -29,7 +29,7 @@ The final report MUST follow this exact structure. Deviating from it is an error
 **Repository:** <url> (tag <tag>)
 **Previous review:** <filename or "none">
 **Checklist version:** ioBroker Adapter Checklist V3.5
-**Skill version:** 1.21.0
+**Skill version:** 1.23.0
 **Reviewer:** Claude Sonnet 4.6 / automated review
 ```
 
@@ -442,6 +442,33 @@ The `button` role covers two distinct use cases with **opposite** `read`/`write`
 ```
 This is fully correct. Do **not** flag it. Do **not** suggest `button.press`.
 
+#### `indicator.connected` — for adapter instances only
+
+> ⚠️ **This is a known false-positive source in the opposite direction** — reviewers sometimes
+> accept `indicator.connected` on device/peer states without flagging it. Always apply the rule
+> below.
+
+`indicator.connected` is documented in stateroles.md as a role **for adapter instances only**.
+It indicates whether the adapter instance itself is connected to its backend/cloud/broker.
+
+**It must NOT be used for individual peer devices, sensors, gateways, or other sub-devices**
+managed by the adapter. For those, the semantically correct role is **`indicator.reachable`**.
+
+Flag as an **ACTIONABLE FINDING** titled "`indicator.connected` used on device state" whenever
+a state that represents the connectivity of a **device** (not the adapter instance) uses the role
+`indicator.connected`:
+
+> `<object-id>` uses role `indicator.connected`. According to stateroles.md, `indicator.connected`
+> is reserved for adapter instances. For a peer device or sub-device, use `indicator.reachable`
+> instead.
+
+**How to tell instance state from device state:**
+- The adapter instance's own connection state is typically at `<adaptername>.<instance>.*info.connection`
+  or similar — that is an **instance** state → `indicator.connected` is correct there.
+- Any state under a device channel (`<adaptername>.<instance>.<deviceId>.connected`,
+  `<adaptername>.<instance>.<deviceId>.info.connected`, etc.) represents a **device** state →
+  `indicator.connected` is wrong; flag it.
+
 - Verify that roles retrieved from external sources are properly validated before use.
 - Check object attributes and roles as far as possible by inspecting code — do not rely on the
   object dump as the only source; it might be manipulated.
@@ -531,6 +558,33 @@ examples per finding.
   - For states owned by this adapter instance: ignore the event if ack === true.
   - For foreign states (output of another adapter): process only if ack === true.
   - The role text allows both read and write to be true — this is not an error.
+
+### Device Discovery
+
+#### ioBroker discovery adapter integration
+
+Check whether the adapter connects to a device or service that can be found automatically on the
+local network — for example by scanning USB ports, IP ranges, mDNS/Bonjour, UPnP, Bluetooth, or
+any other discovery mechanism.
+
+If automatic discovery is feasible for this adapter, add an **OBSERVATION** titled
+"Consider contributing device discovery":
+
+> This adapter integrates a device or service that can potentially be found automatically
+> (e.g. via USB enumeration, IP-range scan, mDNS, UPnP, Bluetooth, etc.). If that is the case,
+> consider contributing a detection routine to the
+> [ioBroker discovery adapter](https://github.com/ioBroker/ioBroker.discovery).
+>
+> How to add a detection is described in the discovery adapter's
+> [DEVELOPMENT.md](https://github.com/ioBroker/ioBroker.discovery/blob/master/DEVELOPMENT.md).
+> The discovery PR is merged as soon as the adapter is published in the latest ioBroker repository.
+
+**This check is optional.** Only raise the observation when it is plausible that automatic
+discovery is possible. Do **not** raise it for adapters that:
+- integrate cloud services or APIs that have no local network presence,
+- are purely virtual (calculation, data aggregation, notification channels, etc.).
+
+When in doubt, skip the observation rather than raising a speculative one.
 
 ### Networking & HTTP
 
@@ -902,7 +956,7 @@ Run this checklist against the draft report. Fix every violation before proceedi
 **Header**
 - [ ] Starts with `**Report generated:**` (no `#` heading above it)
 - [ ] Contains all 8 required fields in order: Report generated, Adapter, Version reviewed, Repository, Previous review, Checklist version, Skill version, Reviewer
-- [ ] Skill version matches `1.21.0`
+- [ ] Skill version matches `1.23.0`
 
 **Sections**
 - [ ] `## Status of Previous Review Findings` present
