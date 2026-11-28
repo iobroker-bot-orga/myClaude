@@ -12,7 +12,7 @@ description: >
   review, audit or compliance request.
 ---
 
-# ioBroker Adapter Review — Skill v1.23.0
+# ioBroker Adapter Review — Skill v1.24.0
 
 ---
 
@@ -29,7 +29,7 @@ The final report MUST follow this exact structure. Deviating from it is an error
 **Repository:** <url> (tag <tag>)
 **Previous review:** <filename or "none">
 **Checklist version:** ioBroker Adapter Checklist V3.5
-**Skill version:** 1.23.0
+**Skill version:** 1.24.0
 **Reviewer:** Claude Sonnet 4.6 / automated review
 ```
 
@@ -181,8 +181,7 @@ source files and record the result. **Do not generate a report yet.**
 
 ### Documentation & README
 
-- README must be in pure English. A `README.de.md` / `README_de.md` for German is acceptable as an
-  addition, but the primary README must be English only.
+- README must be in pure English. The primary README must be English only.
 - If the adapter targets a specific device or commercial service, README must contain a link to that
   product or manufacturer. (Not required for general-purpose adapters such as widget-only, mail
   sending, or generic AI interfaces.)
@@ -234,6 +233,9 @@ or more, or any dedicated section of 10+ lines), flag as an **ACTIONABLE FINDING
 > architecture notes, contribution guidelines). This content is better placed in a separate
 > `DEVELOPMENT.md` file so the README stays focused on end-user instructions. Consider moving
 > those sections to `DEVELOPMENT.md` and linking to it from the README.
+>
+> See the ioBroker adapter documentation guidelines:
+> https://github.com/ioBroker/ioBroker.docs/blob/master/docs/de/dev/adapterdocs.md
 
 Only raise this finding when developer content is genuinely prominent. Do **not** suggest a
 `DEVELOPMENT.md` for a brief "Contributing" badge link or a one-line "run `npm test`" note.
@@ -817,6 +819,61 @@ Only English keywords are permitted in object-property heuristics.
 - All secondary documentation files (beyond README.md) must exist in English.
 - Additional languages are acceptable. Full coverage not required, but English is mandatory.
 
+#### Documentation structure — `doc/` directory and language files
+
+The ioBroker adapter documentation guidelines specify that adapter documentation beyond README.md
+must be placed in a `doc/` directory (not `docs/`) with one subdirectory per language code
+(e.g. `doc/en/`, `doc/de/`). Reference:
+https://github.com/ioBroker/ioBroker.docs/blob/master/docs/de/dev/adapterdocs.md
+
+Apply the following checks in this order:
+
+---
+
+**Check: Language-specific README files exist (e.g. `README_de.md`, `README.de.md`)**
+(ACTIONABLE FINDING)
+
+If files matching `README_<LANG>.md` or `README.<LANG>.md` exist in the repository root, flag as
+an **ACTIONABLE FINDING** titled "Language README files must move to `doc/<lang>/` directories":
+
+> The repository contains language-specific README files in the root (e.g. `README_de.md`).
+> According to the ioBroker adapter documentation guidelines, translated documentation must be
+> placed in `doc/<lang>/` directories (e.g. `doc/de/README.md`) rather than as `README_de.md`
+> in the repository root.
+>
+> See: https://github.com/ioBroker/ioBroker.docs/blob/master/docs/de/dev/adapterdocs.md
+
+---
+
+**Check: Directory is named `docs/` instead of `doc/`** (ACTIONABLE FINDING)
+
+If a `docs/` directory exists (and no `doc/` directory), flag as an **ACTIONABLE FINDING** titled
+"Documentation directory must be named `doc/`, not `docs/`":
+
+> The repository uses a `docs/` directory for adapter documentation. The ioBroker convention
+> requires the directory to be named `doc/` (without the trailing "s"), with language subdirectories
+> such as `doc/en/` and `doc/de/`.
+>
+> See: https://github.com/ioBroker/ioBroker.docs/blob/master/docs/de/dev/adapterdocs.md
+
+---
+
+**Check: Additional English documentation exists but is not in `doc/en/`** (OBSERVATION)
+
+If the repository contains English documentation files beyond `README.md` that are not placed
+under `doc/en/` (e.g. loose `.md` files in the root or in other directories), add an
+**OBSERVATION** titled "Consider moving extended documentation into `doc/en/`":
+
+> The repository contains additional English documentation outside of a `doc/en/` directory.
+> Consider organising extended documentation under `doc/en/` as described in the ioBroker adapter
+> documentation guidelines. At the same time, consider providing at least a German translation
+> under `doc/de/` to reach a broader ioBroker user base.
+>
+> See: https://github.com/ioBroker/ioBroker.docs/blob/master/docs/de/dev/adapterdocs.md
+
+Only raise this observation when there is meaningful documentation content beyond README.md;
+do not raise it for a lone `CHANGELOG.md` or `LICENSE` file.
+
 A check that passes must be recorded as a passed check (- [x] ...) — not as an observation.
 
 Do not generate a report after Pass 3.
@@ -956,7 +1013,7 @@ Run this checklist against the draft report. Fix every violation before proceedi
 **Header**
 - [ ] Starts with `**Report generated:**` (no `#` heading above it)
 - [ ] Contains all 8 required fields in order: Report generated, Adapter, Version reviewed, Repository, Previous review, Checklist version, Skill version, Reviewer
-- [ ] Skill version matches `1.23.0`
+- [ ] Skill version matches `1.24.0`
 
 **Sections**
 - [ ] `## Status of Previous Review Findings` present
