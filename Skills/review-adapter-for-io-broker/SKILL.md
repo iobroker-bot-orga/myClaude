@@ -12,7 +12,7 @@ description: >
   review, audit or compliance request.
 ---
 
-# ioBroker Adapter Review — Skill v1.24.0
+# ioBroker Adapter Review — Skill v1.27.0
 
 ---
 
@@ -29,7 +29,7 @@ The final report MUST follow this exact structure. Deviating from it is an error
 **Repository:** <url> (tag <tag>)
 **Previous review:** <filename or "none">
 **Checklist version:** ioBroker Adapter Checklist V3.5
-**Skill version:** 1.24.0
+**Skill version:** 1.27.0
 **Reviewer:** Claude Sonnet 4.6 / automated review
 ```
 
@@ -407,42 +407,51 @@ Do NOT flag text-role states for having write=true — it is explicitly permitte
 
 #### Button role — write-only vs sensor button
 
-> ⚠️ **This is a known false-positive trap.** Read all of the rules below before drawing any
-> conclusion about a `button` role. The correct action depends entirely on the `write`/`read`
-> flags — never on what stateroles.md says in isolation.
+> ⛔ **RECURRING FALSE POSITIVE — this check has been wrong multiple times.**
+> Before writing ANY finding or observation about a `button` role, check the `write`/`read` flags.
+> The stateroles.md quote about `button.press` applies **only to sensor buttons** (`write=false`).
+> It does **NOT** apply to normal action buttons (`write=true`). There is no exception to this rule.
 
 The `button` role covers two distinct use cases with **opposite** `read`/`write` flags:
 
-**Write-only button** (`write=true, read=false`):
-- Role `button` is **fully valid and correct**. This is the standard role for action-triggering
-  states such as "trigger self-test", "refresh", "start", "stop", etc.
+**Write-only button** (`write=true, read=false`) — THE NORMAL CASE:**
+- Role `button` is **fully valid, correct, and the standard choice** for any action-triggering
+  state: "done", "start", "cancel", "refresh", "trigger", "open", "close", etc.
 - **NEVER flag this as a finding. NEVER suggest changing `button` to `button.press`.**
-- stateroles.md's mention of `button.press` applies ONLY to the sensor-button case below.
-  It does NOT apply here.
+- **NEVER quote stateroles.md's "Please avoid this role" sentence for a write=true button.**
+  That sentence is about sensor buttons only. Quoting it for a write=true button is wrong.
 - Other valid roles in this same write-only category: `button.long`, `button.stop`,
   `button.start`, `button.open`, `button.close`, `button.play`, `button.pause`,
   `button.next`, `button.prev`, etc. All are valid when `write=true, read=false`.
 
-**Sensor button** (`write=false, read=true`):
-- Role `button` is **forbidden** by the stateroles.md reference:
-  > "the difference is that `common.write=false`. Please avoid this role and use `button.press`
-  > or `button.long`."
+**Sensor button** (`write=false, read=true`) — THE EXCEPTION:
+- Role `button` is **forbidden**. This sentence from stateroles.md is located **inside the
+  "Buttons as sensor" section** (`write=false, read=true`) and applies **only there**:
+  > "Please avoid this role and use `button.press` or `button.long`."
+- It does NOT appear in the "Buttons (booleans, write-only)" section. It has no bearing on
+  write=true buttons whatsoever.
 - Flag as an **ACTIONABLE FINDING**: replace `button` with `button.press` or `button.long`.
-- This is the ONLY situation where `button.press` should be recommended.
+- This is the **ONLY** situation where `button.press` should be recommended.
 
-**Decision rule — apply this every time before writing any finding about `button`:**
+**Decision rule — mandatory check before writing any finding about `button`:**
 
-| `write` | `read` | Correct? | Action |
-|---------|--------|----------|--------|
-| `true`  | `false` | ✅ Yes  | No finding. Do not mention it. |
-| `false` | `true`  | ❌ No   | ACTIONABLE FINDING: use `button.press` or `button.long`. |
-| both `false` or both `true` | — | ⚠️ Unusual | Flag only as OBSERVATION, do not prescribe `button.press`. |
+| `write` | `read` | Verdict | Action |
+|---------|--------|---------|--------|
+| `true`  | `false` | ✅ Correct | **No finding. Do not mention it at all.** |
+| `false` | `true`  | ❌ Wrong   | ACTIONABLE FINDING: use `button.press` or `button.long`. |
+| both `false` or both `true` | — | ⚠️ Unusual | OBSERVATION only — do not prescribe `button.press`. |
 
-**Example of a correct (non-finding) state:**
+**Confirmed false positives — these are correct and must NOT be flagged:**
 ```
-"gateway.triggerSelfTest": { "type": "state", "common": { "role": "button", "write": true, "read": false } }
+// write=true, read=false → role "button" is correct in every case below
+"maintenance.done.vacuum":    { role: "button", write: true, read: false }
+"smartSchedule.start":        { role: "button", write: true, read: false }
+"smartSchedule.cancel":       { role: "button", write: true, read: false }
+"gateway.triggerSelfTest":    { role: "button", write: true, read: false }
+"usagePoints.refreshCatalog": { role: "button", write: true, read: false }
 ```
-This is fully correct. Do **not** flag it. Do **not** suggest `button.press`.
+Any state with `role: "button"`, `write: true`, `read: false` is correct. Do not flag it.
+Do not suggest `button.press`. Do not quote the stateroles.md "avoid" sentence for these.
 
 #### `indicator.connected` — for adapter instances only
 
@@ -486,6 +495,38 @@ a state that represents the connectivity of a **device** (not the adapter instan
 - In general, no non-English text is allowed except inside i18n/translation objects and pure source
   code comments. German comments in source code are acceptable and must NOT be flagged.
 - Check for unused translation keys within i18n files.
+
+#### Non-English log messages (ACTIONABLE FINDING — mandatory)
+
+> ⚠️ **This is a mandatory requirement, not a recommendation.** Non-English log messages are
+> always an ACTIONABLE FINDING, never an observation and never "not formally required".
+
+All log messages produced by the adapter (`this.log.info`, `this.log.warn`, `this.log.error`,
+`this.log.debug`, `this.log.silly`, or any equivalent logging call) **must be in English**.
+
+The only exception is text that is received verbatim from an external source (a device, a cloud
+API, a third-party service) and passed through unchanged. Text that the adapter itself composes,
+formats, or hard-codes must always be English.
+
+Grep to locate non-English log messages:
+```bash
+grep -rn --include="*.js" --include="*.ts" \
+  "this\.log\.\(info\|warn\|error\|debug\|silly\)" <repo-dir>/
+```
+
+Then inspect each call: if the string literal or template literal contains non-English words
+(e.g. German, French, etc.) that the adapter itself authored, flag as an **ACTIONABLE FINDING**
+titled "Non-English log messages":
+
+> Log messages must be in English. The following calls in `<file>` use non-English text:
+> - `<file>:<line>`: `<log call>`
+> - … (up to 5 representative examples; note total count if more)
+>
+> Rewrite all log messages in English. The only permitted exception is text received verbatim
+> from an external device or API and passed through without modification.
+
+Apply the problem-consolidation rule: one finding per adapter, with up to 5 representative
+examples. Do not list every single log call.
 
 #### Translation Completeness — Two-Step Check
 
@@ -834,12 +875,14 @@ Apply the following checks in this order:
 (ACTIONABLE FINDING)
 
 If files matching `README_<LANG>.md` or `README.<LANG>.md` exist in the repository root, flag as
-an **ACTIONABLE FINDING** titled "Language README files must move to `doc/<lang>/` directories":
+an **ACTIONABLE FINDING** titled "Language README files must move to `doc/<lang>/` directories".
+This is a **required** structural change — do not soften the finding or note that the files
+"function correctly where they are". The location is non-compliant regardless of functionality.
 
 > The repository contains language-specific README files in the root (e.g. `README_de.md`).
-> According to the ioBroker adapter documentation guidelines, translated documentation must be
-> placed in `doc/<lang>/` directories (e.g. `doc/de/README.md`) rather than as `README_de.md`
-> in the repository root.
+> The ioBroker adapter documentation guidelines require translated documentation to be placed
+> in `doc/<lang>/` directories (e.g. `doc/de/README.md`). Please move the file(s) and update
+> any links accordingly.
 >
 > See: https://github.com/ioBroker/ioBroker.docs/blob/master/docs/de/dev/adapterdocs.md
 
@@ -873,6 +916,28 @@ under `doc/en/` (e.g. loose `.md` files in the root or in other directories), ad
 
 Only raise this observation when there is meaningful documentation content beyond README.md;
 do not raise it for a lone `CHANGELOG.md` or `LICENSE` file.
+
+---
+
+**Check: `common.docs` missing from `io-package.json` when multilingual documentation exists**
+(ACTIONABLE FINDING)
+
+If the repository contains documentation in multiple languages — either via `doc/<lang>/` directories
+or via language-specific README files in the root (e.g. `README_de.md`) — check whether
+`io-package.json` has a `common.docs` field that maps language codes to their documentation paths.
+
+If `common.docs` is absent or incomplete, flag as an **ACTIONABLE FINDING** titled
+"`common.docs` missing in `io-package.json`":
+
+> The adapter provides documentation in multiple languages but `io-package.json` does not declare
+> a `common.docs` field. This field tells the ioBroker admin UI where to find language-specific
+> documentation for each locale.
+>
+> Please add `common.docs` as described here:
+> https://github.com/ioBroker/ioBroker.docs/blob/master/docs/de/dev/adapterdocs.md#3-commondocs-in-der-io-packagejson
+
+Only raise this finding when there is genuine multilingual documentation content (translated
+`.md` files). Do not raise it for an English-only adapter that has no translated docs at all.
 
 A check that passes must be recorded as a passed check (- [x] ...) — not as an observation.
 
@@ -1013,7 +1078,7 @@ Run this checklist against the draft report. Fix every violation before proceedi
 **Header**
 - [ ] Starts with `**Report generated:**` (no `#` heading above it)
 - [ ] Contains all 8 required fields in order: Report generated, Adapter, Version reviewed, Repository, Previous review, Checklist version, Skill version, Reviewer
-- [ ] Skill version matches `1.24.0`
+- [ ] Skill version matches `1.27.0`
 
 **Sections**
 - [ ] `## Status of Previous Review Findings` present
