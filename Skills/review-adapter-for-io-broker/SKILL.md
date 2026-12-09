@@ -12,7 +12,7 @@ description: >
   review, audit or compliance request.
 ---
 
-# ioBroker Adapter Review — Skill v1.29.0
+# ioBroker Adapter Review — Skill v1.30.0
 
 ---
 
@@ -29,7 +29,7 @@ The final report MUST follow this exact structure. Deviating from it is an error
 **Repository:** <url> (tag <tag>)
 **Previous review:** <filename or "none">
 **Checklist version:** ioBroker Adapter Checklist V3.5
-**Skill version:** 1.29.0
+**Skill version:** 1.30.0
 **Reviewer:** Claude Sonnet 4.6 / automated review
 ```
 
@@ -379,6 +379,31 @@ Fields that do NOT exist in `io-package.json` and must never be flagged as missi
   `system.*` states. Reading is acceptable.
 - Warn (do not error) if the adapter modifies its own `system.adapter.<own-name>.*` states and ask
   the developer to explain the purpose.
+
+#### Foreign namespaces — no object/config changes outside own namespace (ACTIONABLE FINDING)
+An adapter must **never** create, modify or delete objects or states in the namespace of another
+adapter (or of `system.*`, `enum.*` of others, etc.), and must never modify another adapter's/instance's
+configuration. **Only exception: `alias.*`** (alias objects may be created/modified/deleted).
+
+**Allowed:** reading foreign objects/states (`getForeignObject(s)`, `getForeignState(s)`,
+`subscribeForeign*`), and **writing a value** to a state owned by another adapter
+(`setForeignState`, `setForeignStateAsync`) — this is explicitly OK.
+
+**Forbidden → ACTIONABLE FINDING (one per call site, grouped by file):**
+- `setForeignObject`, `setForeignObjectNotExists`, `extendForeignObject`, `delForeignObject`,
+  `createForeignState`-style creation of states/objects, `delForeignState`, `setObject*`/`extendObject*`
+  with an ID outside own `this.namespace`, `delObject` of foreign IDs, `renameObject`/`moveObject`
+  affecting foreign IDs
+- changing another instance's configuration: `extendForeignObject('system.adapter.<other>.<n>', …)`,
+  editing `system.adapter.*.native/common`, `system.config`, `system.repositories`, or using
+  `sendTo('system.host…', …)`/`setForeignObject` to start/stop/reconfigure other instances
+- writing foreign object definitions through `getForeignObject` → modify → `setForeignObject`
+
+**How to check:** grep for `Foreign(Object|ObjectNotExists|State)` calls and for `setObject`/`extendObject`/
+`delObject` with computed IDs; inspect each target ID — only `this.namespace.*` (own instance) and
+`alias.*` are acceptable. `setForeignState`/`setForeignStateAsync` is never a finding on its own.
+If the target ID cannot be determined statically, report it as ACTIONABLE only if it can plausibly be
+foreign; otherwise note it as OBSERVATION to verify manually.
 
 #### Object Deletion and `common.custom` Protection
 
@@ -1220,7 +1245,7 @@ Run this checklist against the draft report. Fix every violation before proceedi
 **Header**
 - [ ] Starts with `**Report generated:**` (no `#` heading above it)
 - [ ] Contains all 8 required fields in order: Report generated, Adapter, Version reviewed, Repository, Previous review, Checklist version, Skill version, Reviewer
-- [ ] Skill version matches `1.29.0`
+- [ ] Skill version matches `1.30.0`
 
 **Sections**
 - [ ] `## Status of Previous Review Findings` present
