@@ -12,7 +12,7 @@ description: >
   review, audit or compliance request.
 ---
 
-# ioBroker Adapter Review — Skill v1.27.0
+# ioBroker Adapter Review — Skill v1.29.0
 
 ---
 
@@ -29,7 +29,7 @@ The final report MUST follow this exact structure. Deviating from it is an error
 **Repository:** <url> (tag <tag>)
 **Previous review:** <filename or "none">
 **Checklist version:** ioBroker Adapter Checklist V3.5
-**Skill version:** 1.27.0
+**Skill version:** 1.29.0
 **Reviewer:** Claude Sonnet 4.6 / automated review
 ```
 
@@ -255,8 +255,16 @@ Only raise this finding when developer content is genuinely prominent. Do **not*
 > Never invent fields. If you are unsure whether a field exists, do not flag it.
 
 - `common.type` must match the adapter's actual functionality. Flag for manual review if uncertain.
-- `common.connectionType` must match the actual connection implementation. Flag for manual review
-  if uncertain.
+- `common.connectionType` must match the actual connection implementation. Valid values are
+  **only** `none`, `local` and `cloud` (schema: ioBroker.js-controller `schemas/io-package.json`).
+  > ⛔ **`both` does NOT exist — NEVER suggest it** (confirmed false suggestion). Rules:
+  > - `cloud`: the adapter uses a cloud connection — correct even if it ALSO supports local
+  >   connections (e.g. optional local proxy/TCP mode). Never flag `cloud` because of an optional
+  >   local mode.
+  > - `local`: only if NO cloud connection is used at all.
+  > - `none`: only for adapters that connect to no external source (e.g. history/logic adapters).
+  Flag only a value outside this enum, or a clear contradiction (e.g. `local` although a cloud
+  service is used, `none` although an external source is contacted).
 - `package.json` must require Node.js >= 22 via the `"engines"` field. Any semver expression that
   correctly requires Node.js 22 or higher is acceptable — for example `">=22"`, `">= 22"`,
   `">=22.0.0"`, or `"^22.0.0"`. Do not flag formatting differences between these equivalent forms.
@@ -273,6 +281,62 @@ Only raise this finding when developer content is genuinely prominent. Do **not*
 - Warn if the author/maintainer name is not identical across `package.json`, `io-package.json`,
   `README.md` copyright line, and `LICENSE`.
 - License should be MIT. If not, flag it for manual review.
+
+#### Used resources registry — `common.declareUsedResources` / `registerUsedResource`
+Documentation: https://github.com/ioBroker/ioBroker.js-controller/blob/master/doc/used-resources.md
+(fetch it with `curl` from the raw URL before judging; do not rely on memory).
+
+**Detect** whether the adapter occupies exclusive resources **statically** (by configuration or fixed
+decision): a listening TCP port (`net.createServer(...).listen`, http/https/express/fastify/ws servers),
+a UDP socket bound to a port (`dgram` + `bind`), a serial port (`serialport`, `SerialPort`, `/dev/tty*`,
+`COMx`), a USB device (`usb`, `node-hid`, `/dev/bus/usb`), also Bluetooth/HCI and GPIO pins.
+Do NOT count: outgoing connections, ephemeral source ports, ports assigned by the OS (`listen(0)`),
+and network "serial" coordinators such as `tcp://host:port`.
+
+**Evaluate:**
+1. Only a TCP listen port taken from `native.port` **together with** `native.bind` → the controller
+   registers it automatically (`common.declareUsedResources` unset). **No finding.**
+2. Serial port, USB device, UDP port, several ports, Bluetooth, GPIO, or any resource other than the
+   configured `native.port`/`native.bind` → the adapter must set `common.declareUsedResources: true`
+   in `io-package.json` **and** call `registerUsedResource(type, data)` for **every** such resource
+   (types: `serialPort`, `tcpPort`, `udpPort`, `usb`, `bluetooth`, `gpio`; payloads as in the doc).
+   - ACTIONABLE FINDING if `declareUsedResources` is missing/`false` for such an adapter, or if no
+     `registerUsedResource` call exists.
+   - ACTIONABLE FINDING if registration is **incomplete or wrong**: a resource opened but not
+     registered; wrong type (e.g. UDP registered as `tcpPort`); payload built from possibly unset
+     config (`{ port: this.config.port }` with empty value); dynamic/ephemeral ports or `tcp://…`
+     coordinators registered; `declareUsedResources: true` but nothing registered. Registration
+     belongs after/where the resource is actually opened. `freeUsedResource` is only needed if a
+     resource is released while the instance keeps running.
+3. `native.port` + `native.bind` exist but `native.port` is **not** a port the adapter listens on
+   (it is the device's/server's port) → OBSERVATION: set `common.declareUsedResources: false`,
+   otherwise the controller lists that port as occupied.
+
+**Compatibility guard (also ACTIONABLE FINDING if missing):** `registerUsedResource`,
+`freeUsedResource`, `clearUsedResources` do not exist / are refused on older js-controller
+(TypeError, `Timeout exceeded`, rejection). Every call must therefore be either
+- wrapped in `try/catch` (with `await` **inside** the `try`; a trailing `.catch()` alone does NOT
+  catch the synchronous TypeError of a missing method), or
+- guarded by `this.supportsFeature('CONTROLLER_USED_RESOURCES')`, or
+- the adapter requires **js-controller >= 8** as minimum in `io-package.json`
+  (`common.dependencies`/`common.globalDependencies`).
+If none applies, report which calls are unguarded (file:line). A failure to register must never
+stop adapter start-up.
+
+#### Credentials in `native` — `encryptedNative` / `protectedNative`
+Detect all `native` parameters that hold passwords, tokens, API keys, secrets or other
+authentication data (including those inside **tables / arrays of objects**, e.g. a list of API keys).
+
+- ACTIONABLE FINDING if such a parameter is **not** listed in `encryptedNative` in `io-package.json`
+  (being listed only in `protectedNative` is NOT sufficient — it only hides the value from other
+  instances/users, it does not encrypt it at rest).
+- > ⛔ **Never claim that `encryptedNative` cannot handle arrays/tables, and never describe this as a
+  > "known limitation of js-controller"** (confirmed false statement). Parameters used inside tables
+  > can be encrypted with `encryptedNative` using current admin / js-controller. Never downgrade the
+  > finding to "consider documenting this limitation" or "consider splitting into individual fields".
+- Finding text: list each unencrypted parameter (name and location, e.g. `native.apiKeys[].key`),
+  state that it must be added to `encryptedNative` (and `protectedNative`), and mention that existing
+  stored values need a migration/re-entry if the adapter reads them directly.
 
 #### licenseInformation Rules
 
@@ -405,6 +469,25 @@ level.color.* exceptions (type = string, not number):
 
 Do NOT flag text-role states for having write=true — it is explicitly permitted.
 
+> ⛔ **CONFIRMED FALSE POSITIVE — `value.warning` / `value.severity` with `write=false`**
+> In stateroles.md, `value.warning` and `value.severity` are listed in the section
+> **"Values (numbers, read-only)"** — NOT in "Levels (numbers, read-write)". The correct attributes
+> are `type=number`, `write=false`. An adapter using `value.warning` with `write=false` is
+> **fully correct — never flag it**, not as a finding, not as an observation, not as
+> "semantically correct but mismatched". Never suggest replacing it with `value` or another role.
+
+> **How to derive write/read expectations from stateroles.md (mandatory before flagging):**
+> The expected `write`/`read` values come from the **section heading under which the role is listed**
+> ("Values … read-only", "Levels … read-write", "Sensors … read-only", "Switches … read-write", …),
+> never from the role's name or from your impression of its semantics. Before raising ANY finding
+> about a role/`write`/`read` mismatch:
+> 1. Locate the role line: `curl -sS <stateroles.md URL> | grep -n "<role>"`
+> 2. Determine its section: `curl -sS <stateroles.md URL> | grep -n "^### "` and pick the last
+>    heading above that line number.
+> 3. Compare the adapter's attributes against that section — and against the table above.
+> If the attributes match the section, there is **no finding**. A finding that admits the attributes
+> are "semantically correct" is by definition a false positive and must be dropped.
+
 #### Button role — write-only vs sensor button
 
 > ⛔ **RECURRING FALSE POSITIVE — this check has been wrong multiple times.**
@@ -463,15 +546,15 @@ Do not suggest `button.press`. Do not quote the stateroles.md "avoid" sentence f
 It indicates whether the adapter instance itself is connected to its backend/cloud/broker.
 
 **It must NOT be used for individual peer devices, sensors, gateways, or other sub-devices**
-managed by the adapter. For those, the semantically correct role is **`indicator.reachable`**.
+managed by the adapter. For those, use `indicator.maintenance.unreach` (see the section below).
 
 Flag as an **ACTIONABLE FINDING** titled "`indicator.connected` used on device state" whenever
 a state that represents the connectivity of a **device** (not the adapter instance) uses the role
 `indicator.connected`:
 
 > `<object-id>` uses role `indicator.connected`. According to stateroles.md, `indicator.connected`
-> is reserved for adapter instances. For a peer device or sub-device, use `indicator.reachable`
-> instead.
+> is reserved for adapter instances. For a peer device or sub-device, use
+> `indicator.maintenance.unreach` (note: inverted logic — `true` means unreachable) instead.
 
 **How to tell instance state from device state:**
 - The adapter instance's own connection state is typically at `<adaptername>.<instance>.*info.connection`
@@ -479,6 +562,65 @@ a state that represents the connectivity of a **device** (not the adapter instan
 - Any state under a device channel (`<adaptername>.<instance>.<deviceId>.connected`,
   `<adaptername>.<instance>.<deviceId>.info.connected`, etc.) represents a **device** state →
   `indicator.connected` is wrong; flag it.
+
+#### `indicator.reachable` — deprecated; `indicator.maintenance.unreach` required
+
+The role `indicator.reachable` is **deprecated** in the ioBroker stateroles reference:
+
+> ~~`indicator.reachable`~~ — **deprecated**, `true` if device is online. Use
+> `indicator.maintenance.unreach` (with inverted value) instead.
+
+Apply these rules precisely — the nuance matters:
+
+**Rule 1 — Do NOT require removal of an existing `indicator.reachable` state.**
+
+If an adapter already has a state with role `indicator.reachable`, that state should **not be
+removed**. It is recommended to keep it for backward compatibility with scripts, automations, and
+dashboards that already use it. Never flag its existence as an error, never require it to be
+deleted or renamed.
+
+**Rule 2 — Require an ADDITIONAL state with role `indicator.maintenance.unreach`.**
+
+This rule applies **only when** at least one state with role `indicator.reachable` already exists
+in the adapter. If the adapter has neither `indicator.reachable` nor `indicator.maintenance.unreach`
+states, do not raise this finding — both being absent is perfectly fine.
+
+The ioBroker type detector requires `indicator.maintenance.unreach` to be present to correctly
+classify devices. If a `indicator.reachable` state exists but no corresponding
+`indicator.maintenance.unreach` state exists on the same device channel, flag as an
+**ACTIONABLE FINDING** titled
+"Missing `indicator.maintenance.unreach` state (required by type detector)":
+
+> The adapter uses `indicator.reachable` for device reachability states but does not provide
+> the required `indicator.maintenance.unreach` counterpart. The ioBroker type detector requires
+> `indicator.maintenance.unreach` to correctly classify device channels.
+>
+> Add a new state named `<device>.info.unreachable` (or `<device>.unreachable`) with:
+> - `common.role`: `indicator.maintenance.unreach`
+> - `common.type`: `boolean`
+> - `common.write`: `false`, `common.read`: `true`
+> - Value logic: **inverted** relative to the reachable state —
+>   `unreachable = true` when the device is NOT reachable,
+>   `unreachable = false` when the device IS reachable.
+>
+> It is recommended to keep the existing `indicator.reachable` state for backward compatibility.
+
+**Rule 3 — Flag incorrect naming of `indicator.maintenance.unreach` states.**
+
+If a state exists with role `indicator.maintenance.unreach` but its name ends in `*.reachable`
+(e.g. `info.reachable`), flag as an **ACTIONABLE FINDING** titled
+"`indicator.maintenance.unreach` state has wrong name":
+
+> A state with role `indicator.maintenance.unreach` must not be named `*.reachable` because its
+> boolean value is inverted (true = unreachable). This would be misleading to users. Rename it
+> to `*.unreachable` (e.g. `info.unreachable`).
+
+**Value inversion summary:**
+
+| State name | Role | Value when device IS reachable | Value when device is NOT reachable |
+|---|---|---|---|
+| `info.reachable` | `indicator.reachable` (deprecated, keep) | `true` | `false` |
+| `info.unreachable` | `indicator.maintenance.unreach` (required) | `false` | `true` |
 
 - Verify that roles retrieved from external sources are properly validated before use.
 - Check object attributes and roles as far as possible by inspecting code — do not rely on the
@@ -1078,7 +1220,7 @@ Run this checklist against the draft report. Fix every violation before proceedi
 **Header**
 - [ ] Starts with `**Report generated:**` (no `#` heading above it)
 - [ ] Contains all 8 required fields in order: Report generated, Adapter, Version reviewed, Repository, Previous review, Checklist version, Skill version, Reviewer
-- [ ] Skill version matches `1.27.0`
+- [ ] Skill version matches `1.29.0`
 
 **Sections**
 - [ ] `## Status of Previous Review Findings` present
