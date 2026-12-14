@@ -12,7 +12,7 @@ description: >
   review, audit or compliance request.
 ---
 
-# ioBroker Adapter Review — Skill v1.30.0
+# ioBroker Adapter Review — Skill v1.30.2
 
 ---
 
@@ -29,7 +29,7 @@ The final report MUST follow this exact structure. Deviating from it is an error
 **Repository:** <url> (tag <tag>)
 **Previous review:** <filename or "none">
 **Checklist version:** ioBroker Adapter Checklist V3.5
-**Skill version:** 1.30.0
+**Skill version:** 1.30.2
 **Reviewer:** Claude Sonnet 4.6 / automated review
 ```
 
@@ -1027,11 +1027,12 @@ Only English keywords are permitted in object-property heuristics.
 - All secondary documentation files (beyond README.md) must exist in English.
 - Additional languages are acceptable. Full coverage not required, but English is mandatory.
 
-#### Documentation structure — `doc/` directory and language files
+#### Documentation structure — `doc/` or `docs/` directory and language files
 
 The ioBroker adapter documentation guidelines specify that adapter documentation beyond README.md
-must be placed in a `doc/` directory (not `docs/`) with one subdirectory per language code
-(e.g. `doc/en/`, `doc/de/`). Reference:
+should be placed in a documentation directory with one subdirectory per language code
+(e.g. `doc/en/`, `doc/de/`). **Both `doc/` and `docs/` are accepted** (e.g. `docs/en/`, `docs/de/`
+is completely fine and must NOT be noted) — but only **one** of them may exist. Reference:
 https://github.com/ioBroker/ioBroker.docs/blob/master/docs/de/dev/adapterdocs.md
 
 Apply the following checks in this order:
@@ -1055,24 +1056,29 @@ This is a **required** structural change — do not soften the finding or note t
 
 ---
 
-**Check: Directory is named `docs/` instead of `doc/`** (ACTIONABLE FINDING)
+**Check: Both `doc/` AND `docs/` exist** (ACTIONABLE FINDING)
 
-If a `docs/` directory exists (and no `doc/` directory), flag as an **ACTIONABLE FINDING** titled
-"Documentation directory must be named `doc/`, not `docs/`":
+> ⛔ A repository with **only** `docs/` (or only `doc/`) is compliant. **Never** flag, note or
+> suggest renaming `docs/` to `doc/` — not as finding, not as observation.
 
-> The repository uses a `docs/` directory for adapter documentation. The ioBroker convention
-> requires the directory to be named `doc/` (without the trailing "s"), with language subdirectories
-> such as `doc/en/` and `doc/de/`.
+Only if **both** a `doc/` and a `docs/` directory exist in the repository, flag an **ACTIONABLE
+FINDING** titled "Both `doc/` and `docs/` directories exist":
+
+> The repository contains both a `doc/` and a `docs/` directory. Documentation must be kept in
+> exactly one of them. Please merge the content into a single directory (with language
+> subdirectories such as `en/` and `de/`) and make sure `common.docs` in `io-package.json`
+> references the remaining directory.
 >
 > See: https://github.com/ioBroker/ioBroker.docs/blob/master/docs/de/dev/adapterdocs.md
 
 ---
 
-**Check: Additional English documentation exists but is not in `doc/en/`** (OBSERVATION)
+**Check: Additional English documentation exists but is not in `<doc|docs>/en/`** (OBSERVATION)
 
 If the repository contains English documentation files beyond `README.md` that are not placed
-under `doc/en/` (e.g. loose `.md` files in the root or in other directories), add an
-**OBSERVATION** titled "Consider moving extended documentation into `doc/en/`":
+under `doc/en/` or `docs/en/` (e.g. loose `.md` files in the root or in other directories), add an
+**OBSERVATION** titled "Consider moving extended documentation into `<doc|docs>/en/`" (use the
+directory name that exists in the repository, `docs/` if neither exists):
 
 > The repository contains additional English documentation outside of a `doc/en/` directory.
 > Consider organising extended documentation under `doc/en/` as described in the ioBroker adapter
@@ -1094,7 +1100,15 @@ or via language-specific README files in the root (e.g. `README_de.md`) — chec
 `io-package.json` has a `common.docs` field that maps language codes to their documentation paths.
 
 If `common.docs` is absent or incomplete, flag as an **ACTIONABLE FINDING** titled
-"`common.docs` missing in `io-package.json`":
+"`common.docs` missing in `io-package.json`".
+
+**The paths in `common.docs` must name the directory that actually exists** (`doc/…` or `docs/…`).
+If `common.docs` is present but points to a non-existing directory or file (e.g. refers to `doc/de/…`
+while the repository has `docs/de/…`), flag an **ACTIONABLE FINDING** titled
+"`common.docs` references a non-existing path" and name the existing directory. Verify every
+referenced path against the repository tree.
+
+Text for the missing/incomplete case:
 
 > The adapter provides documentation in multiple languages but `io-package.json` does not declare
 > a `common.docs` field. This field tells the ioBroker admin UI where to find language-specific
@@ -1245,7 +1259,7 @@ Run this checklist against the draft report. Fix every violation before proceedi
 **Header**
 - [ ] Starts with `**Report generated:**` (no `#` heading above it)
 - [ ] Contains all 8 required fields in order: Report generated, Adapter, Version reviewed, Repository, Previous review, Checklist version, Skill version, Reviewer
-- [ ] Skill version matches `1.30.0`
+- [ ] Skill version matches `1.30.2`
 
 **Sections**
 - [ ] `## Status of Previous Review Findings` present
